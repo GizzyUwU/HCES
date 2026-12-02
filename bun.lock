@@ -67,6 +67,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "@bogeychan/elysia-oauth2@0.1.0": "patches/@bogeychan%2Felysia-oauth2@0.1.0.patch",
+  },
   "overrides": {
     "@sinclair/typebox": "0.34.52",
   },

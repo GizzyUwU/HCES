@@ -73,5 +73,8 @@
     "concurrently": "^10.0.5",
     "tsx": "^4.23.12"
   },
-  "module": "src/index.js"
+  "module": "src/index.js",
+  "patchedDependencies": {
+    "@bogeychan/elysia-oauth2@0.1.0": "patches/@bogeychan%2Felysia-oauth2@0.1.0.patch"
+  }
 }

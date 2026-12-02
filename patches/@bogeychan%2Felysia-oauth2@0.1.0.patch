@@ -1,0 +1,26 @@
+diff --git a/src/index.ts b/src/index.ts
+index a4ccb5ce0193ae9a17b6082d8f50c072e7308f72..e5a2fd0ddc927737a388772061e2c1ff4b3776be 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -251,7 +251,6 @@ const oauth2 = <Profiles extends string>({
+ 						await checkStateOnAuthorized()
+ 
+ 						const {
+-							clientId: client_id,
+ 							clientSecret: client_secret,
+ 							token: { params, url }
+ 						} = provider
+@@ -269,8 +268,11 @@ const oauth2 = <Profiles extends string>({
+ 								Authorization: `Basic ${credentials}`
+ 							},
+ 							body: new URLSearchParams({
+-								client_id,
+-								client_secret,
++								// client_id and client_secret are sent via the Basic
++								// Authorization header. Sending them here as well makes
++								// strict providers (e.g. Hack Club Auth) reject the
++								// request with "more than one mechanism for
++								// authenticating the client".
+ 								redirect_uri: buildRedirectUri(ctx.params),
+ 								grant_type: 'authorization_code',
+ 								// ! google requires decoded auth code
