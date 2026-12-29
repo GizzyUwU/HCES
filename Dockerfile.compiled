@@ -9,10 +9,12 @@
 # the binary, CA certificates for outbound TLS, and ./migrations, which the
 # server applies automatically at boot.
 #
-# NOTE: build with --minify-syntax --minify-whitespace only (see the
+# NOTE: builds use --trim --minify-syntax --minify-whitespace only (see the
 # build:worker / build:orchestrator scripts). Identifier minification
 # diverges under `bun build --compile` on Bun 1.4.5 and breaks Elysia's
-# auth-guard error paths (401s become 500s).
+# auth-guard error paths (401s become 500s). --trim is experimental: after
+# any Bun upgrade, re-verify boot + a worker job + an orchestrator request
+# before shipping images.
 
 ARG GIT_COMMIT_SHA=unknown
 

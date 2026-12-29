@@ -8,8 +8,8 @@
     "dev": "concurrently -n vite,server -c blue,green \"vite --host\" \"bun run --watch server/index.ts\"",
     "build:frontend": "vite build",
     "routes:manifest": "bun run scripts/generate-route-manifest.ts",
-    "build:worker": "bun run routes:manifest && bun build ./server/worker-entry.ts --target=bun --compile --minify-syntax --minify-whitespace --sourcemap=none --outfile=./dist/hces-worker",
-    "build:orchestrator": "bun run routes:manifest && bun build ./server/index.ts --target=bun --compile --minify-syntax --minify-whitespace --sourcemap=none --outfile=./dist/hces-orchestrator",
+    "build:worker": "bun run routes:manifest && bun build ./server/worker-entry.ts --target=bun --compile --trim --minify-syntax --minify-whitespace --sourcemap=none --outfile=./dist/hces-worker",
+    "build:orchestrator": "bun run routes:manifest && bun build ./server/index.ts --target=bun --compile --trim --minify-syntax --minify-whitespace --sourcemap=none --outfile=./dist/hces-orchestrator",
     "prod:backend": "bun run server/index.ts",
     "prod:worker": "bun run server/worker-entry.ts"
   },
