@@ -2,6 +2,11 @@ services:
   hces:
     build:
       context: .
+      dockerfile: Dockerfile.compiled
+      target: orchestrator
+      args:
+        GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-unknown}
+    image: hces-orchestrator
     env_file: .env
     extra_hosts:
       - "host.docker.internal:host-gateway"

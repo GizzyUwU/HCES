@@ -7,7 +7,11 @@
     "test:sd": "concurrently -k -s first -n server,test -c green,blue \"bun run server/index.ts\" \"until curl -s http://localhost:8000 > /dev/null; do sleep 0.2; done; bun test sd.api.test.ts\"",
     "dev": "concurrently -n vite,server -c blue,green \"vite --host\" \"bun run --watch server/index.ts\"",
     "build:frontend": "vite build",
-    "prod:backend": "bun run server/index.ts"
+    "routes:manifest": "bun run scripts/generate-route-manifest.ts",
+    "build:worker": "bun run routes:manifest && bun build ./server/worker-entry.ts --target=bun --compile --minify-syntax --minify-whitespace --sourcemap=none --outfile=./dist/hces-worker",
+    "build:orchestrator": "bun run routes:manifest && bun build ./server/index.ts --target=bun --compile --minify-syntax --minify-whitespace --sourcemap=none --outfile=./dist/hces-orchestrator",
+    "prod:backend": "bun run server/index.ts",
+    "prod:worker": "bun run server/worker-entry.ts"
   },
   "dependencies": {
     "@bogeychan/elysia-oauth2": "^0.1.0",

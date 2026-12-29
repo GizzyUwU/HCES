@@ -1,0 +1,52 @@
+# Compiled backend images: minimal runtime over standalone Bun binaries.
+#
+# Select the stage with --target (see compose.yaml and worker-compose.yaml):
+#   orchestrator — full server (API, crons, websockets, local worker)
+#   worker       — remote job worker, needs ORCHESTRATOR_URL + WORKER_KEY
+#
+# Routes are bundled into the binaries (see scripts/generate-route-manifest.ts),
+# so the runtime images contain no node_modules and no route sources — only
+# the binary, CA certificates for outbound TLS, and ./migrations, which the
+# server applies automatically at boot.
+#
+# NOTE: build with --minify-syntax --minify-whitespace only (see the
+# build:worker / build:orchestrator scripts). Identifier minification
+# diverges under `bun build --compile` on Bun 1.4.5 and breaks Elysia's
+# auth-guard error paths (401s become 500s).
+
+ARG GIT_COMMIT_SHA=unknown
+
+# Pinned: the builder's Bun version affects the compiled binary (a
+# minify-identifiers codegen divergence was found on 1.4.5), so float this
+# tag deliberately, not accidentally.
+FROM oven/bun:1.5-alpine AS builder
+WORKDIR /src
+COPY package.json bun.lock bunfig.toml ./
+COPY patches ./patches
+RUN bun install --frozen-lockfile --production
+COPY . .
+RUN bun run build:worker && bun run build:orchestrator
+
+FROM alpine:3.22 AS base
+# libstdc++/libgcc: required at runtime by `bun build --compile` binaries.
+# curl+jq: used by the compose healthchecks.
+RUN apk add --no-cache ca-certificates curl jq libstdc++ libgcc
+WORKDIR /app
+COPY migrations ./migrations
+RUN adduser -D -u 10000 hces \
+  && mkdir -p /app/data \
+  && chown -R hces:hces /app
+USER hces
+ARG GIT_COMMIT_SHA=unknown
+ENV GIT_COMMIT_SHA=${GIT_COMMIT_SHA}
+ENV PORT=8000
+
+FROM base AS orchestrator
+COPY --from=builder --chown=hces:hces /src/dist/hces-orchestrator ./hces-orchestrator
+EXPOSE 8000
+ENTRYPOINT ["./hces-orchestrator"]
+
+FROM base AS worker
+COPY --from=builder --chown=hces:hces /src/dist/hces-worker ./hces-worker
+EXPOSE 8000
+ENTRYPOINT ["./hces-worker"]

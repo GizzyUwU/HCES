@@ -1,2 +1,8 @@
 node_modules
 tests
+.git
+.env*
+data
+dist
+.amp
+screenshots

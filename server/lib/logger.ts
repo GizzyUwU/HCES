@@ -3,30 +3,19 @@ import {
   getConsoleSink,
   getLogger,
   getTextFormatter,
+  type Sink,
 } from "@logtape/logtape";
 import { AsyncLocalStorage } from "node:async_hooks";
-import * as Sentry from "@sentry/bun";
-import { getSentrySink } from "@logtape/sentry";
+import type { getSentrySink as getSentrySinkType } from "@logtape/sentry";
+import { getSentry } from "@server/lib/sentry";
 
+// Sentry (and its LogTape sink, which pulls in @sentry/core) is only loaded
+// when SENTRY_DSN is set, so processes without it never pay to parse it.
+let sentrySink: ReturnType<typeof getSentrySinkType> | undefined;
 if (process.env["SENTRY_DSN"]) {
-  Sentry.init({
-    dsn: process.env["SENTRY_DSN"],
-    release:
-      process.env["GIT_COMMIT_SHA"] || process.env["SENTRY_NAME"] || "hces",
-    environment:
-      Boolean(process.env["PRODUCTION"]) === true
-        ? "production"
-        : "development",
-    tracesSampleRate: 0.01,
-  });
-
-  const role =
-    process.env["WORKER"] && process.env["ORCHESTRATOR_URL"]
-      ? "remote_worker"
-      : process.env["WORKER"]
-        ? "bundled_worker_orchestrator"
-        : "orchestrator";
-  Sentry.setTag("node_role", role);
+  await getSentry();
+  const { getSentrySink } = await import("@logtape/sentry");
+  sentrySink = getSentrySink({ breadcrumbs: true });
 }
 
 const logLevel = {
@@ -38,13 +27,15 @@ const logLevel = {
   6: "debug",
 } as const;
 
+const sinks: Record<string, Sink> = {
+  console: getConsoleSink({
+    formatter: getTextFormatter({ timestamp: "time", level: "ABBR" }),
+  }),
+};
+if (sentrySink) sinks["sentry"] = sentrySink;
+
 await configure({
-  sinks: {
-    console: getConsoleSink({
-      formatter: getTextFormatter({ timestamp: "time", level: "ABBR" }),
-    }),
-    sentry: getSentrySink({ breadcrumbs: true }),
-  },
+  sinks,
   filters: {
     notExpectedClientError: (record) =>
       !(
@@ -62,10 +53,7 @@ await configure({
     },
     {
       category: ["hces"],
-      sinks: [
-        "console",
-        ...(process.env["SENTRY_DSN"] ? (["sentry"] as const) : []),
-      ],
+      sinks: ["console", ...(sentrySink ? (["sentry"] as const) : [])],
       filters: ["notExpectedClientError"],
       lowestLevel:
         logLevel[Number(process.env["LOG_LEVEL"]) as keyof typeof logLevel] ??

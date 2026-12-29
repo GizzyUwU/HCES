@@ -1,6 +1,6 @@
 import { workerApp } from "@server/lib/workerApp";
 import { logger } from "@server/lib/logger";
-import * as Sentry from "@sentry/bun";
+import { flushSentry, setSentryTag } from "@server/lib/sentry";
 
 const workerLabels = new Map<string, string>();
 let workerIdentity: { id: string; label: string; prefix: string } | null = null;
@@ -123,12 +123,12 @@ export function startRemoteWorker({
       if (msg.type === "welcome") {
         workerIdentity = msg.worker;
         setWorkerLabel(msg.worker.id, msg.worker.label);
-        Sentry.setTag("worker_id", msg.worker.id);
-        Sentry.setTag("worker_label", msg.worker.label);
-        Sentry.setTag("worker_prefix", msg.worker.prefix);
-        Sentry.setTag("node_role", "remote_worker");
+        setSentryTag("worker_id", msg.worker.id);
+        setSentryTag("worker_label", msg.worker.label);
+        setSentryTag("worker_prefix", msg.worker.prefix);
+        setSentryTag("node_role", "remote_worker");
         logger.info("worker identity received", msg.worker);
-        void Sentry.flush(1000);
+        flushSentry(1000);
         return;
       }
       if (msg.type !== "job") return;

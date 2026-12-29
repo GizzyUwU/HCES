@@ -2,9 +2,19 @@ services:
   hcesworker:
     build:
       context: .
+      dockerfile: Dockerfile.compiled
+      target: worker
+      args:
+        GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-unknown}
+    image: hces-worker
     env_file: .env
     environment:
-      - WORKER=true
+      # Remote worker: the compiled worker binary requires ORCHESTRATOR_URL
+      # (it throws without it). Override per environment as needed.
+      # NOTE: this changes the worker container from a second bundled
+      # orchestrator (old image with WORKER=true and no URL) into a true
+      # remote worker that takes jobs from hces.
+      - ORCHESTRATOR_URL=${ORCHESTRATOR_URL:-http://hces:8000}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: always

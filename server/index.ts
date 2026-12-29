@@ -1,78 +1,84 @@
 import { Elysia } from "elysia";
-import fsr, { LogLevel } from "elysia-fsr";
 import { APIError, UnverifiedAccountError } from "@server/lib/error";
-import { session } from "@server/schema/users";
-import { and, eq, isNull, lt, or } from "drizzle-orm";
-import { elysiaLogger } from "@logtape/elysia";
-import { cron, Patterns } from "@elysiajs/cron";
-import openapi from "@elysia/openapi";
-import { getPublicOpenApiSpec } from "@server/lib/openapi";
 import { YAML } from "bun";
-import { websocketHandler } from "@server/lib/ws";
-import { wsAsyncAPIAdapter } from "@ws-asyncapi/adapter-elysia";
-import { getAsyncApiDocument, getAsyncApiUI } from "ws-asyncapi";
-import { startRemoteWorker } from "@server/lib/worker/workerRuntime";
-import { cors } from "@elysia/cors";
-import prometheusRegistry from "@server/lib/metrics";
-import {
-  enableLocalWorker,
-  resetStaleConnections,
-} from "@server/lib/worker/workerPool";
-import { workerChannel } from "@server/lib/worker/workerChannel";
-import { OpenPanel } from "@openpanel/sdk";
-import { preconnectScrapers } from "@server/scrapers/preconnect";
-import Stardance from "@server/scrapers/stardance";
-import { runBrokenLinkCheckJob } from "@server/lib/brokenLinks";
-import { join } from "node:path";
-import { Counter, Histogram } from "prom-client";
 import { logger } from "@server/lib/logger";
-import { shallowHealth, deepHealth } from "@server/lib/health";
+import { preconnectScrapers } from "@server/scrapers/preconnect";
+import prometheusRegistry from "@server/lib/metrics";
+import type { OpenPanel } from "@openpanel/sdk";
 if (process.env["WORKER"] && !process.env["WORKER_KEY"])
   throw new Error("WORKER_KEY required to be a worker");
 
 export let app: Elysia<any, any, any, any, any, any, any> | undefined;
 
 export let opClient: OpenPanel | undefined = undefined;
-if (
-  (!process.env["WORKER"] ||
-    (process.env["WORKER"] && !process.env["ORCHESTRATOR_URL"])) &&
-  process.env["OP_CLIENT_ID"] &&
-  process.env["OP_CLIENT_SECRET"] &&
-  process.env["OP_SERVER_URL"]
-) {
-  opClient = new OpenPanel({
-    apiUrl: process.env["OP_SERVER_URL"],
-    clientId: process.env["OP_CLIENT_ID"],
-    clientSecret: process.env["OP_CLIENT_SECRET"],
-  });
-  logger.info("OpenPanel logs are active");
-} else if (
-  !process.env["WORKER"] ||
-  (process.env["WORKER"] && !process.env["ORCHESTRATOR_URL"])
-) {
-  logger.info("OpenPanel envs isnt set so it's not active");
-}
 
 if (process.env["WORKER"] && process.env["ORCHESTRATOR_URL"]) {
-  startRemoteWorker({
-    url: process.env["ORCHESTRATOR_URL"]!,
-    secret: process.env["WORKER_KEY"]!,
-    version: process.env["GIT_COMMIT_SHA"] || "1"!,
-  });
-
-  new Elysia()
-    .get("/health", () => ({
-      ok: true,
-      mode: "worker",
-    }))
-    .listen(process.env["PORT"] || 8000, ({ url }) =>
-      console.log(`Worker is running on ${url}`),
-    );
-
-  preconnectScrapers();
+  // Remote worker boot lives in server/worker-entry.ts so `bun run` and the
+  // compiled worker binary share one code path. Only the job runtime is
+  // loaded here; orchestrator modules are never imported.
+  await import("@server/worker-entry");
 } else {
-  const { auth } = await import("@server/lib/auth");
-  const { db } = await import("@server/lib/db");
+  const [
+    { routeEntries },
+    { buildRoutesApp },
+    { session },
+    { and, eq, isNull, lt, or },
+    { elysiaLogger },
+    { cron, Patterns },
+    { default: openapi },
+    { getPublicOpenApiSpec },
+    { websocketHandler },
+    { wsAsyncAPIAdapter },
+    { getAsyncApiDocument, getAsyncApiUI },
+    { cors },
+    { enableLocalWorker, resetStaleConnections },
+    { workerChannel },
+    { OpenPanel },
+    { default: Stardance },
+    { runBrokenLinkCheckJob },
+    { Counter, Histogram },
+    { shallowHealth, deepHealth },
+    { auth },
+    { db },
+  ] = await Promise.all([
+    import("@server/routes-manifest.generated"),
+    import("@server/lib/routeTree"),
+    import("@server/schema/users"),
+    import("drizzle-orm"),
+    import("@logtape/elysia"),
+    import("@elysiajs/cron"),
+    import("@elysia/openapi"),
+    import("@server/lib/openapi"),
+    import("@server/lib/ws"),
+    import("@ws-asyncapi/adapter-elysia"),
+    import("ws-asyncapi"),
+    import("@elysia/cors"),
+    import("@server/lib/worker/workerPool"),
+    import("@server/lib/worker/workerChannel"),
+    import("@openpanel/sdk"),
+    import("@server/scrapers/stardance"),
+    import("@server/lib/brokenLinks"),
+    import("prom-client"),
+    import("@server/lib/health"),
+    import("@server/lib/auth"),
+    import("@server/lib/db"),
+  ]);
+
+  if (
+    process.env["OP_CLIENT_ID"] &&
+    process.env["OP_CLIENT_SECRET"] &&
+    process.env["OP_SERVER_URL"]
+  ) {
+    opClient = new OpenPanel({
+      apiUrl: process.env["OP_SERVER_URL"],
+      clientId: process.env["OP_CLIENT_ID"],
+      clientSecret: process.env["OP_CLIENT_SECRET"],
+    });
+    logger.info("OpenPanel logs are active");
+  } else {
+    logger.info("OpenPanel envs isnt set so it's not active");
+  }
+
   await resetStaleConnections();
   const requestStartTimes = new WeakMap<Request, number>();
   const httpRequests = new Counter({
@@ -101,11 +107,7 @@ if (process.env["WORKER"] && process.env["ORCHESTRATOR_URL"]) {
     return app?.server?.requestIP(request)?.address ?? "unknown";
   };
 
-  const routes = await fsr({
-    dir: join(import.meta.dir, "routes"),
-    filter: "**/*.{ts,tsx,js,jsx,mjs,cjs}",
-    logLevel: LogLevel.Verbose,
-  });
+  const routes = buildRoutesApp(routeEntries, "");
   const baseApp = new Elysia()
     .onRequest(({ request }) => {
       requestStartTimes.set(request, performance.now());
