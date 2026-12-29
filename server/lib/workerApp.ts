@@ -1,5 +1,5 @@
 import { Elysia } from "elysia";
-import { workerRouteEntries } from "@server/routes-manifest.generated";
+import { workerRouteEntries } from "@server/routes-worker-manifest.generated";
 import { buildRoutesApp } from "@server/lib/routeTree";
 let appPromise: Promise<Elysia> | null = null;
 
